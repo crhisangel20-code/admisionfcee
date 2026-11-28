@@ -8303,5 +8303,186 @@ body.dark-mode #barraSuperior #targetid {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
 }
 </style>
+<style>
+/* 4. Quitar "Conoce tu admisión / Ubica tu facultad / Sigue tu ruta" */
+.portada-caracteristicas { display: none !important; }
+
+/* 1. Barra Volver / Actualizar dentro de Colegios */
+#ovColegios .modal-estadisticas { padding-top: 0; }
+.cl-barra { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px;
+  padding: 12px 0 10px; background: var(--bg-card); }
+.cl-barra button { flex: 1; min-height: 52px; border: none; border-radius: 14px;
+  font-weight: 700; font-size: 1.05rem; cursor: pointer; font-family: var(--font-body); }
+#clVolver { background: #e8e8e8; color: #333; }
+#clActualizar { background: #0553F5; color: #fff; }
+
+/* 2. Buscador de Google */
+.cl-buscador-google { margin: 0 0 12px; }
+.cl-buscador-google label { display: block; font-weight: 700; margin-bottom: 6px; color: var(--text-heading); }
+gmp-place-autocomplete { width: 100%; color-scheme: light; }
+.cl-elegido { font-size: .9rem; margin-top: 6px; color: var(--tierra); }
+</style>
+
+<script>
+// ============ COLEGIOS: Volver/Actualizar + Google Maps + recordar dónde estabas ============
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var GOOGLE_KEY = 'PEGA_AQUI_TU_CLAVE';
+
+  var ov = $('ovColegios');
+  if (!ov) return;
+  var caja = ov.querySelector('.modal-estadisticas');
+  var form = ov.querySelector('.cl-form');
+
+  // ---- Barra: Volver + Actualizar ----
+  var barra = document.createElement('div');
+  barra.className = 'cl-barra';
+  barra.innerHTML = '<button type="button" id="clVolver">← Volver</button>' +
+                    '<button type="button" id="clActualizar">🔄 Actualizar</button>';
+  caja.insertBefore(barra, caja.firstChild);
+  $('clVolver').addEventListener('click', function () { ov.classList.add('hidden'); });
+  $('clActualizar').addEventListener('click', function () { $('btnColegiosAdmin').click(); });
+
+  // ---- Buscador de Google Maps ----
+  var elegido = null;
+  var bloque = document.createElement('div');
+  bloque.className = 'cl-buscador-google';
+  bloque.innerHTML = '<label>🔎 Busca el colegio en Google Maps</label>' +
+                     '<div id="clGoogleCaja"></div><p class="cl-elegido" id="clElegido"></p>';
+  form.insertBefore(bloque, form.firstChild);
+
+  function cargarGoogle() {
+    if (window.google && google.maps && google.maps.importLibrary) return Promise.resolve();
+    return new Promise(function (ok, mal) {
+      var s = document.createElement('script');
+      s.src = 'https://maps.googleapis.com/maps/api/js?key=' + GOOGLE_KEY + '&loading=async&v=weekly';
+      s.onload = ok; s.onerror = mal;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function iniciarBuscador() {
+    try {
+      if (GOOGLE_KEY.indexOf('PEGA') === 0) throw new Error('Falta la clave');
+      await cargarGoogle();
+      var lib = await google.maps.importLibrary('places');
+      var pac = new lib.PlaceAutocompleteElement({ includedRegionCodes: ['bo'] });
+      $('clGoogleCaja').appendChild(pac);
+      var alElegir = async function (ev) {
+        try {
+          var lugar = ev.placePrediction ? ev.placePrediction.toPlace() : ev.place;
+          await lugar.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'id'] });
+          elegido = {
+            nombre: lugar.displayName, dir: lugar.formattedAddress,
+            lat: lugar.location.lat(), lng: lugar.location.lng(), place_id: lugar.id
+          };
+          $('clNombre').value = elegido.nombre;
+          $('clDir').value = elegido.dir || '';
+          $('clElegido').textContent = '✅ ' + elegido.nombre + ' — elige el tipo y toca "Agregar".';
+        } catch (e) { $('clElegido').textContent = '⚠️ No se pudo leer ese lugar.'; }
+      };
+      pac.addEventListener('gmp-select', alElegir);
+      pac.addEventListener('gmp-placeselect', alElegir);
+    } catch (e) {
+      console.warn(e);
+      $('clElegido').textContent = '⚠️ Google Maps no cargó. Escribe el nombre a mano.';
+    }
+  }
+  var iniciado = false;
+  $('btnColegiosAdmin').addEventListener('click', function () {
+    if (!iniciado) { iniciado = true; iniciarBuscador(); }
+  });
+
+  // ---- Nuevo botón "Agregar" (guarda también ubicación y place_id) ----
+  var viejo = $('clAgregar');
+  var nuevo = viejo.cloneNode(true);
+  viejo.replaceWith(nuevo);
+  nuevo.addEventListener('click', async function () {
+    var msg = $('clMsg');
+    var nombre = $('clNombre').value.trim();
+    if (nombre.length < 3) { msg.textContent = 'Busca el colegio arriba o escribe el nombre.'; msg.style.color = '#B23A48'; return; }
+    nuevo.disabled = true; msg.style.color = ''; msg.textContent = 'Guardando…';
+    var fila = {
+      nombre: nombre, cat: $('clCat').value,
+      zona: $('clZona').value.trim() || null,
+      dir: $('clDir').value.trim() || null
+    };
+    if (elegido) { fila.lat = elegido.lat; fila.lng = elegido.lng; fila.place_id = elegido.place_id; }
+    var r = await _supabase.from('colegios').insert(fila);
+    nuevo.disabled = false;
+    if (r.error) { msg.textContent = 'Error: ' + r.error.message; msg.style.color = '#B23A48'; return; }
+    $('clNombre').value = ''; $('clZona').value = ''; $('clDir').value = '';
+    $('clElegido').textContent = ''; elegido = null;
+    $('btnColegiosAdmin').click();                       // recarga la lista
+    try { mostrarToastCerca('✅ Colegio agregado'); } catch (e) {}
+  });
+
+  // ---- Recordar que estabas en Colegios (si se apaga la pantalla o se recarga) ----
+  var K = 'uagrm_col_abierto', KS = 'uagrm_col_scroll';
+  var borrar = function () { try { sessionStorage.removeItem(K); sessionStorage.removeItem(KS); } catch (e) {} };
+  new MutationObserver(function () {
+    try {
+      if (!ov.classList.contains('hidden')) sessionStorage.setItem(K, '1');
+      else borrar();
+    } catch (e) {}
+  }).observe(ov, { attributes: true, attributeFilter: ['class'] });
+  caja.addEventListener('scroll', function () { try { sessionStorage.setItem(KS, String(caja.scrollTop)); } catch (e) {} });
+
+  var tipo = 'navigate';
+  try { tipo = performance.getEntriesByType('navigation')[0].type; } catch (e) {}
+  if (tipo === 'navigate') borrar();
+  if ($('btnSalirModo')) $('btnSalirModo').addEventListener('click', borrar);
+
+  var quiere = false;
+  try { quiere = sessionStorage.getItem(K) === '1'; } catch (e) {}
+  if (quiere) {
+    var n = 0;
+    var t = setInterval(function () {
+      n++;
+      if (document.body.classList.contains('rol-admin')) {
+        clearInterval(t);
+        $('btnColegiosAdmin').click();
+        setTimeout(function () { try { caja.scrollTop = Number(sessionStorage.getItem(KS)) || 0; } catch (e) {} }, 900);
+      } else if (n > 30) clearInterval(t);
+    }, 500);
+  }
+})();
+
+// ============ 3. BOTÓN ATRÁS: no sacar de la página ============
+(function () {
+  var ultimo = 0;
+  function preparar() {
+    if (history.state && history.state.base) return;
+    history.replaceState({ guard: 1 }, '');
+    history.pushState({ base: 1 }, '');
+  }
+  // Se prepara con el primer toque (los navegadores lo exigen)
+  document.addEventListener('click', preparar, { once: true, capture: true });
+
+  window.addEventListener('popstate', function (e) {
+    if (!(e.state && e.state.guard)) return;        // solo cuando no hay nada abierto
+    if (Date.now() - ultimo < 2500) { history.back(); return; }   // 2.º atrás seguido = salir
+    ultimo = Date.now();
+    history.pushState({ base: 1 }, '');
+    try { mostrarToastCerca('Toca "atrás" otra vez para salir'); } catch (x) {}
+  }, true);
+})();
+
+// ============ 5. MÁS FÁCIL: al elegir destino, la ruta empieza sola ============
+(function () {
+  var sel = document.getElementById('targetid');
+  sel.addEventListener('change', function (e) {
+    if (!e.isTrusted || !sel.value) return;          // solo cuando la persona lo elige
+    if (!userLocation) document.getElementById('btnMiUbicacion').click();
+    var n = 0;
+    var t = setInterval(function () {
+      n++;
+      var b = document.getElementById('btnIniciarRutaPie');
+      if (b && !b.classList.contains('hidden')) { clearInterval(t); b.click(); }
+      else if (n > 30) clearInterval(t);
+    }, 500);
+  });
+})();
+</script>
 </body>
 </html>
