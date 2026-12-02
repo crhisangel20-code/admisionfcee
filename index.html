@@ -13,7 +13,8 @@
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Mapa Inteligente UAGRM">
-   
+    <meta name="twitter:image" content="https://crhisangel20-code.github.io/admisionfcee/main/banner_uagrm_og.png">
+
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <!-- Leaflet Routing Machine CSS -->
@@ -7634,7 +7635,7 @@ header.hero{background:linear-gradient(135deg,#0A1F5C 0%,#0553F5 62%,#2F7BFF 100
     {n:'Jose Mariano Serrano I', cat:'provincial', zona:'La Guardia'},
     {n:'Colegio Jose Vicente Soliz Y Ramos', cat:'provincial', zona:'La Guardia'}
   ];
-  var NOMBRE_CAT = { FISCAL:'Fiscal', PRIVADA:'Privado', CONVENIO:'Convenio' };
+  var NOMBRE_CAT = { privado:'Privado', fiscal:'Fiscal/Público', provincial:'Provincial/Municipal' };
   // ==================================================================
  
   var norm = function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
@@ -7695,11 +7696,11 @@ header.hero{background:linear-gradient(135deg,#0A1F5C 0%,#0553F5 62%,#2F7BFF 100
       '<input class="ev-input" id="colBuscar" type="search" placeholder="Buscar colegio" autocomplete="off">' +
       '<div class="col-filtros" id="colFiltros">' +
         '<button type="button" data-cat="todos" class="on">Todos</button>' +
-        '<button type="button" data-cat="FISCAL">Fiscales</button>' +
-        '<button type="button" data-cat="PRIVADA">Privados</button>' +
-        '<button type="button" data-cat="CONVENIO">Convenio</button>' +
+        '<button type="button" data-cat="privado">Privados</button>' +
+        '<button type="button" data-cat="fiscal">Fiscales</button>' +
+        '<button type="button" data-cat="provincial">Provinciales</button>' +
       '</div>' +
-      '<p class="ev-msg" id="clContador"></p>' +
+      '<p class="ev-msg" id="colContador"></p>' +
       '<div id="colLista"></div>' +
       '<button class="btn-cerrar-estadisticas" id="colCerrar">Cerrar</button>' +
     '</div>';
@@ -7715,8 +7716,8 @@ header.hero{background:linear-gradient(135deg,#0A1F5C 0%,#0553F5 62%,#2F7BFF 100
     $('colLista').innerHTML = lista.length ? lista.map(function (c) {
       var donde = (c.dir ? c.dir + ' · ' : '') + (c.zona ? c.zona + ', ' : '') + 'Santa Cruz, Bolivia';
       return '<div class="ev-card"><div class="ev-card-body">' +
-        '<span class="col-etq">' + (NOMBRE_CAT[c.dependencia] || c.cat || '') + (c.turno ? ' · Turno ' + c.turno : '') + '</span>' +
-        '<h4>' + esc(c.nombre) + '</h4><div class="ev-meta">' + e(donde) + '</div>' +
+        '<span class="col-etq">' + NOMBRE_CAT[c.cat] + '</span>' +
+        '<h4>' + e(c.n) + '</h4><div class="ev-meta">' + e(donde) + '</div>' +
         '<div class="ev-acciones">' +
           '<a class="ev-btn col-btn" target="_blank" rel="noopener" href="' + e(urlRuta('', textoColegio(c))) + '">🚗 Cómo llegar al colegio</a>' +
           '<a class="ev-btn col-btn btn-whatsapp" target="_blank" rel="noopener" href="' + e(urlWhatsApp(c)) + '">📲 Compartir por WhatsApp</a>' +
@@ -7772,7 +7773,7 @@ header.hero{background:linear-gradient(135deg,#0A1F5C 0%,#0553F5 62%,#2F7BFF 100
                 <div class="guia-num">1</div>
                 <div class="guia-texto">
                     <h3>¿Qué lugar buscas?</h3>
-                    <p>Toca "Buscar lugar" y elige tu facultad o módulo en la lista que se abre arriba.</p>
+                    <p>Toca "Buscar lugar" y elige tu facultad o módulo en la lista que se abre arriba. para elegir tu facultad o módulo.</p>
                 </div>
             </div>
             
@@ -8008,7 +8009,7 @@ body.rol-admin .botones-secundarios { margin-top: 0; }
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); };
   var norm = function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
- var NOMBRE_CAT = { FISCAL:'Fiscal', PRIVADA:'Privado', CONVENIO:'Convenio' };
+  var NOMBRE_CAT = { privado:'Privado', fiscal:'Fiscal/Público', provincial:'Provincial/Municipal' };
 
   var INICIALES = [
     {nombre:'Colegio Británico Santa Cruz', cat:'privado'},
@@ -8050,7 +8051,7 @@ body.rol-admin .botones-secundarios { margin-top: 0; }
       '<div class="cl-form">' +
         '<input class="ev-input" id="clNombre" maxlength="120" placeholder="Nombre del colegio">' +
         '<select class="ev-input" id="clCat">' +
-          '<option value="FISCAL">Fiscal</option><option value="PRIVADA">Privado</option><option value="CONVENIO">Convenio</option>' +
+          '<option value="privado">Privado</option><option value="fiscal">Fiscal/Público</option><option value="provincial">Provincial/Municipal</option>' +
         '</select>' +
         '<input class="ev-input" id="clZona" placeholder="Zona (opcional, ej. Warnes)">' +
         '<input class="ev-input" id="clDir" placeholder="Dirección (opcional)">' +
@@ -8086,16 +8087,14 @@ body.rol-admin .botones-secundarios { margin-top: 0; }
   function pintar() {
     var q = norm($('clBuscar').value.trim());
     var lista = datos.filter(function (c) {
-     return (catActual === 'todos' || String(c.cat || '').toLowerCase().slice(0,6) === catActual.toLowerCase().slice(0,6)) && norm(c.nombre).indexOf(q) !== -1;
+      return (catActual === 'todos' || c.cat === catActual) && norm(c.nombre).indexOf(q) !== -1;
     });
     $('clContador').textContent = lista.length + (lista.length === 1 ? ' colegio' : ' colegios');
     var html = lista.map(function (c) {
       var donde = (c.dir ? c.dir + ' · ' : '') + (c.zona ? c.zona + ', ' : '') + 'Santa Cruz, Bolivia';
       return '<div class="ev-card"><div class="ev-card-body">' +
-        '<span class="col-etq">' + (NOMBRE_CAT[c.dependencia] || c.cat || '' + (c.turno ? ' · Turno ' + c.turno : '') + '</span>' +
-       '<h4>' + esc(c.nombre) + '</h4><div class="ev-meta">' + esc(donde) +
-          (c.director ? '<br>👤 ' + esc(c.director) : '') +
-          (c.telefonos ? '<br>📞 ' + esc(c.telefonos) : '') + '</div>' +
+        '<span class="col-etq">' + NOMBRE_CAT[c.cat] + '</span>' +
+        '<h4>' + esc(c.nombre) + '</h4><div class="ev-meta">' + esc(donde) + '</div>' +
         '<div class="ev-acciones">' +
           '<a class="ev-btn col-btn" target="_blank" rel="noopener" href="' + esc(urlRuta('', textoCol(c))) + '">🚗 Cómo llegar al colegio</a>' +
           '<a class="ev-btn ev-gm col-btn" target="_blank" rel="noopener" href="' + esc(urlRuta(textoCol(c), puerta())) + '">🎓 Del colegio a la UAGRM</a>' +
@@ -8125,7 +8124,7 @@ body.rol-admin .botones-secundarios { margin-top: 0; }
     if (nombre.length < 3) return msg('Escribe el nombre (mínimo 3 letras).', true);
     var b = $('clAgregar'); b.disabled = true; msg('Guardando…');
     var r = await _supabase.from('colegios').insert({
-      nombre: nombre, cat: $('clCat').value.toLowerCase(), dependencia: $('clCat').value,
+      nombre: nombre, cat: $('clCat').value,
       zona: $('clZona').value.trim() || null, dir: $('clDir').value.trim() || null
     });
     b.disabled = false;
@@ -8344,10 +8343,55 @@ gmp-place-autocomplete { width: 100%; color-scheme: light; }
   $('clVolver').addEventListener('click', function () { ov.classList.add('hidden'); });
   $('clActualizar').addEventListener('click', function () { $('btnColegiosAdmin').click(); });
 
-var elegido = null;
-var bloque = document.createElement('div');
-bloque.innerHTML = '<p class="cl-elegido" id="clElegido"></p>';
-form.insertBefore(bloque, form.firstChild);
+  // ---- Buscador de Google Maps ----
+  var elegido = null;
+  var bloque = document.createElement('div');
+  bloque.className = 'cl-buscador-google';
+  bloque.innerHTML = '<label>🔎 Busca el colegio en Google Maps</label>' +
+                     '<div id="clGoogleCaja"></div><p class="cl-elegido" id="clElegido"></p>';
+  form.insertBefore(bloque, form.firstChild);
+
+  function cargarGoogle() {
+    if (window.google && google.maps && google.maps.importLibrary) return Promise.resolve();
+    return new Promise(function (ok, mal) {
+      var s = document.createElement('script');
+      s.src = 'https://maps.googleapis.com/maps/api/js?key=' + GOOGLE_KEY + '&loading=async&v=weekly';
+      s.onload = ok; s.onerror = mal;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function iniciarBuscador() {
+    try {
+      if (GOOGLE_KEY.indexOf('PEGA') === 0) throw new Error('Falta la clave');
+      await cargarGoogle();
+      var lib = await google.maps.importLibrary('places');
+      var pac = new lib.PlaceAutocompleteElement({ includedRegionCodes: ['bo'] });
+      $('clGoogleCaja').appendChild(pac);
+      var alElegir = async function (ev) {
+        try {
+          var lugar = ev.placePrediction ? ev.placePrediction.toPlace() : ev.place;
+          await lugar.fetchFields({ fields: ['displayName', 'formattedAddress', 'location', 'id'] });
+          elegido = {
+            nombre: lugar.displayName, dir: lugar.formattedAddress,
+            lat: lugar.location.lat(), lng: lugar.location.lng(), place_id: lugar.id
+          };
+          $('clNombre').value = elegido.nombre;
+          $('clDir').value = elegido.dir || '';
+          $('clElegido').textContent = '✅ ' + elegido.nombre + ' — elige el tipo y toca "Agregar".';
+        } catch (e) { $('clElegido').textContent = '⚠️ No se pudo leer ese lugar.'; }
+      };
+      pac.addEventListener('gmp-select', alElegir);
+      pac.addEventListener('gmp-placeselect', alElegir);
+    } catch (e) {
+      console.warn(e);
+      $('clElegido').textContent = '⚠️ Google Maps no cargó. Escribe el nombre a mano.';
+    }
+  }
+  var iniciado = false;
+  $('btnColegiosAdmin').addEventListener('click', function () {
+    if (!iniciado) { iniciado = true; iniciarBuscador(); }
+  });
 
   // ---- Nuevo botón "Agregar" (guarda también ubicación y place_id) ----
   var viejo = $('clAgregar');
