@@ -8486,5 +8486,300 @@ gmp-place-autocomplete { width: 100%; color-scheme: light; }
   });
 })();
 </script>
+<style>
+/* ===== Admisión editable v2 ===== */
+#btnEditarAdmision{flex:0 0 100%!important;width:100%!important;min-height:60px;margin:0!important;
+  font-size:1.1rem;border-radius:16px;background:#FF6B35!important;color:#0A1F5C!important}
+.adm-dinamico h3.adm-titulo{font-family:var(--font-display);font-size:1.15rem;color:var(--text-heading);margin:16px 0 4px}
+.adm-dinamico .adm-nota{font-size:.9rem;opacity:.85;margin-bottom:6px;word-break:break-all}
+.adm-dinamico .adm-nota a{color:var(--cielo);font-weight:600}
+.adm-montos{background:var(--bg-panel);border-radius:14px;padding:10px 14px;margin:8px 0}
+.adm-monto-fila{display:flex;justify-content:space-between;gap:10px;padding:8px 0;
+  border-bottom:1px dashed var(--border-soft);font-size:1rem}
+.adm-monto-fila:last-child{border-bottom:none}
+.adm-monto-fila b{white-space:nowrap;color:var(--verde-bandera)}
+.ea-fila{display:flex;gap:6px;margin-bottom:6px}
+.ea-fila .ev-input{margin:0;flex:1}
+.ea-fila .ea-precio{flex:0 0 110px}
+.ea-fila button{flex:0 0 44px;border:none;border-radius:10px;background:#B23A48;color:#fff;font-size:1.1rem;cursor:pointer}
+.ea-bloque{background:var(--bg-panel);border-radius:14px;padding:12px;margin-bottom:12px}
+.ea-bloque h3{font-family:var(--font-display);font-size:1.05rem;margin-bottom:8px;color:var(--text-heading)}
+.ea-bloque textarea{min-height:60px}
+.ea-bloque select{width:100%}
+</style>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+    return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); };
+
+  // ---------- Contenido inicial (lo que sale en tu imagen) ----------
+  var POR_DEFECTO = {
+    preinscripcion: { titulo: 'Formulario de pre inscripción', detalle: 'En el portal web de la UAGRM', enlace: 'https://admisionweb.uagrm.edu.bo/psa-fcee/' },
+    registro: { titulo: 'Formulario de registro de datos', detalle: '', enlace: 'https://forms.gle/HJhz7xPpH6mXH5bW8' },
+    pago: { titulo: 'Pago de matrícula', detalle: 'En ventanillas de la FCEE-UAGRM módulo 244, planta baja' },
+    pagoModulo: 35,      // Módulo 244
+    entregaModulo: 7,    // Pabellón 145
+    requisitos: [
+      'Título de bachiller (original y copia)',
+      'Libreta o certificado de notas del último año de secundaria (original y fotocopia)',
+      'Cédula de identidad vigente (original y fotocopia)',
+      'Recibo original del pago de PSA/CUP',
+      'Copia del formulario de pre-inscripción'
+    ],
+    montos: [
+      { concepto: 'CUP', precio: 'Bs. 700' },
+      { concepto: 'PSA bachilleres fiscales y de convenio', precio: 'Bs. 300' },
+      { concepto: 'PSA bachilleres particulares', precio: 'Bs. 500' },
+      { concepto: 'PSA bachilleres del extranjero o extranjeros', precio: 'Bs. 600' }
+    ]
+  };
+  var info = JSON.parse(JSON.stringify(POR_DEFECTO));
+
+  function nombreModulo(id) {
+    var ed = edificios.find(function (e) { return e.id === Number(id); });
+    return ed ? nombreCorto(ed.nombre) : 'el destino';
+  }
+
+  // ---------- Casillas guardadas en el celular del visitante ----------
+  var CLAVE = 'uagrm_adm_check2';
+  var marcados = {};
+  try { marcados = JSON.parse(localStorage.getItem(CLAVE) || '{}'); } catch (e) {}
+  function guardarMarcas() { try { localStorage.setItem(CLAVE, JSON.stringify(marcados)); } catch (e) {} }
+
+  // ---------- Preparar la ventana de Admisión ----------
+  var cuerpo = document.querySelector('#modalAdmisionOverlay .modal-body-moderno');
+  var felic = $('admFelicidades');
+  if (!cuerpo) return;
+
+  // Esconder los pasos 2 y 3 fijos (ahora son dinámicos)
+  var cards = cuerpo.querySelectorAll('.paso-card');
+  if (cards[1]) cards[1].style.display = 'none';
+  if (cards[2]) cards[2].style.display = 'none';
+
+  var bloque = document.createElement('div');
+  bloque.className = 'adm-dinamico';
+  cuerpo.insertBefore(bloque, felic || null);
+
+  // Botón "Reiniciar": reemplazar por uno limpio
+  var rv = $('admReiniciar');
+  if (rv) {
+    var rn = rv.cloneNode(true);
+    rv.replaceWith(rn);
+    rn.addEventListener('click', function () {
+      if (!confirm('¿Borrar tu lista y empezar de nuevo?')) return;
+      marcados = {}; guardarMarcas(); pintar();
+    });
+  }
+
+  function enlaceHtml(u) {
+    return u ? '<p class="adm-nota"><a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + '</a></p>' : '';
+  }
+
+  var estabaCompleto = false;
+
+  function pintar() {
+    var i = info, h = '';
+
+    ['preinscripcion', 'registro'].forEach(function (k) {
+      var b = i[k]; if (!b || !b.titulo) return;
+      h += '<h3 class="adm-titulo">📌 ' + esc(b.titulo) + '</h3>';
+      if (b.detalle) h += '<p class="adm-nota">' + esc(b.detalle) + '</p>';
+      h += enlaceHtml(b.enlace);
+    });
+
+    if (i.pago && i.pago.titulo) {
+      h += '<h3 class="adm-titulo">💳 ' + esc(i.pago.titulo) + '</h3>';
+      if (i.pago.detalle) h += '<p class="adm-nota">' + esc(i.pago.detalle) + '</p>';
+      h += '<button type="button" class="btn-accion-modal" data-ir="pagoModulo">📍 Llévame al ' + esc(nombreModulo(i.pagoModulo)) + '</button>';
+    }
+
+    if (i.requisitos && i.requisitos.length) {
+      h += '<h3 class="adm-titulo">📋 Requisitos</h3><p class="adm-nota">Marca los que ya tienes listos:</p>' +
+        i.requisitos.map(function (r, n) {
+          return '<label class="adm-check' + (marcados[r] ? ' hecho' : '') + '">' +
+            '<input type="checkbox" data-req="' + n + '"' + (marcados[r] ? ' checked' : '') + '>' +
+            '<span>' + esc(r) + '</span></label>';
+        }).join('');
+    }
+
+    if (i.montos && i.montos.length) {
+      h += '<h3 class="adm-titulo">💰 Monto</h3><div class="adm-montos">' +
+        i.montos.map(function (m) {
+          return '<div class="adm-monto-fila"><span>' + esc(m.concepto) + '</span><b>' + esc(m.precio) + '</b></div>';
+        }).join('') + '</div>';
+    }
+    bloque.innerHTML = h;
+
+    // Mensaje final con el lugar de entrega
+    if (felic) {
+      felic.innerHTML = '<h3>🎉 ¡Todo listo!</h3>' +
+        '<p>Ahora dirígete al <b>' + esc(nombreModulo(i.entregaModulo)) + '</b> para entregar tus documentos.</p>' +
+        '<button type="button" class="btn-accion-modal" data-ir="entregaModulo">📍 Llévame al ' + esc(nombreModulo(i.entregaModulo)) + '</button>';
+    }
+    estabaCompleto = false;
+    actualizarProgreso(false);
+  }
+
+  function actualizarProgreso(avisar) {
+    var reqs = info.requisitos || [];
+    var hechos = reqs.filter(function (r) { return marcados[r]; }).length;
+    var total = reqs.length;
+    if ($('admBarra')) $('admBarra').style.width = (total ? hechos / total * 100 : 0) + '%';
+    if ($('admProgresoTxt')) $('admProgresoTxt').textContent = hechos + ' de ' + total + ' requisitos listos';
+    var completo = total > 0 && hechos === total;
+    if (felic) felic.classList.toggle('adm-oculto', !completo);
+    if (completo && !estabaCompleto && avisar) {
+      if (navigator.vibrate) navigator.vibrate([150, 80, 150]);
+      setTimeout(function () { felic.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 150);
+    }
+    estabaCompleto = completo;
+  }
+
+  // Marcar / desmarcar casillas
+  bloque.addEventListener('change', function (e) {
+    var c = e.target.closest('[data-req]'); if (!c) return;
+    var texto = info.requisitos[Number(c.getAttribute('data-req'))];
+    marcados[texto] = c.checked;
+    guardarMarcas();
+    var fila = c.closest('.adm-check'); if (fila) fila.classList.toggle('hecho', c.checked);
+    actualizarProgreso(true);
+  });
+
+  // Botones "Llévame al ..."
+  cuerpo.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-ir]'); if (!b) return;
+    var id = Number(info[b.getAttribute('data-ir')]);
+    if (!id) return;
+    $('modalAdmisionOverlay').classList.add('hidden');
+    window.irAEdificio(id);
+    mostrarToastCerca('📍 Destino fijado: ' + nombreModulo(id));
+    enviarEventoGA4('admision_ir', { event_category: 'Admision', event_label: String(id) });
+  });
+
+  async function cargarInfo() {
+    try {
+      var r = await _supabase.from('admision_info').select('contenido').eq('id', 1).maybeSingle();
+      if (r.data && r.data.contenido) info = Object.assign({}, POR_DEFECTO, r.data.contenido);
+    } catch (e) { console.warn('Admisión: se usan los datos por defecto', e); }
+    pintar();
+  }
+  pintar();
+  cargarInfo();
+  ['btnAccesoAdmision', 'btnAccesoAdmision2'].forEach(function (id) {
+    var b = $(id); if (b) b.addEventListener('click', cargarInfo);
+  });
+
+  // ================= PANEL DEL ADMINISTRADOR =================
+  var btn = document.createElement('button');
+  btn.id = 'btnEditarAdmision';
+  btn.className = 'btn-estadisticas solo-admin';
+  btn.textContent = '📝 Editar Admisión';
+  var cont = document.querySelector('.botones-secundarios');
+  if (cont) cont.insertBefore(btn, cont.firstChild);
+
+  var ov = document.createElement('div');
+  ov.className = 'modal-estadisticas-overlay hidden';
+  ov.id = 'ovEditarAdmision';
+  ov.style.zIndex = '10045';
+  ov.innerHTML =
+    '<div class="modal-estadisticas modal-ancho">' +
+      '<h2>📝 Editar Admisión</h2>' +
+      '<p class="modal-sub">Lo que guardes lo verán todos los visitantes.</p>' +
+      '<div id="eaCampos"></div>' +
+      '<button class="ev-btn btn-ancho" id="eaGuardar">💾 Guardar cambios</button>' +
+      '<p class="ev-msg" id="eaMsg"></p>' +
+      '<button class="btn-cerrar-estadisticas" id="eaCerrar">Cerrar</button>' +
+    '</div>';
+  document.body.appendChild(ov);
+
+  function filaReq(v) {
+    return '<div class="ea-fila"><input class="ev-input ea-req" value="' + esc(v) + '" placeholder="Requisito">' +
+           '<button type="button" data-ea-quitar>✖</button></div>';
+  }
+  function filaMonto(m) {
+    return '<div class="ea-fila"><input class="ev-input ea-conc" value="' + esc(m.concepto) + '" placeholder="Concepto">' +
+           '<input class="ev-input ea-precio" value="' + esc(m.precio) + '" placeholder="Bs. 0">' +
+           '<button type="button" data-ea-quitar>✖</button></div>';
+  }
+  function bloqueTexto(clave, etiqueta, tieneEnlace) {
+    var b = info[clave] || {};
+    return '<div class="ea-bloque" data-clave="' + clave + '"><h3>' + etiqueta + '</h3>' +
+      '<input class="ev-input ea-titulo" value="' + esc(b.titulo) + '" placeholder="Título">' +
+      '<textarea class="ev-input ea-detalle" rows="2" placeholder="Detalle (opcional)">' + esc(b.detalle) + '</textarea>' +
+      (tieneEnlace ? '<input class="ev-input ea-enlace" value="' + esc(b.enlace) + '" placeholder="Enlace (opcional)">' : '') +
+    '</div>';
+  }
+  function selectModulo(idSel, actual) {
+    return '<select class="ev-input" id="' + idSel + '">' +
+      edificios.slice().sort(function (a, b) { return a.nombre.localeCompare(b.nombre); }).map(function (ed) {
+        return '<option value="' + ed.id + '"' + (ed.id === Number(actual) ? ' selected' : '') + '>' + esc(nombreCorto(ed.nombre)) + '</option>';
+      }).join('') + '</select>';
+  }
+  function armarFormulario() {
+    $('eaCampos').innerHTML =
+      bloqueTexto('preinscripcion', '1️⃣ Pre-inscripción', true) +
+      bloqueTexto('registro', '2️⃣ Registro de datos', true) +
+      bloqueTexto('pago', '3️⃣ Pago de matrícula', false) +
+      '<div class="ea-bloque"><h3>📍 ¿A qué módulo lleva "Pago de matrícula"?</h3>' + selectModulo('eaPagoMod', info.pagoModulo) + '</div>' +
+      '<div class="ea-bloque"><h3>📋 Requisitos (son las casillas del visitante)</h3><div id="eaReqs">' +
+        (info.requisitos || []).map(filaReq).join('') + '</div>' +
+        '<button type="button" class="ev-btn ev-sec btn-ancho" id="eaAddReq">➕ Agregar requisito</button></div>' +
+      '<div class="ea-bloque"><h3>🎉 ¿A dónde lo lleva al completar todos los requisitos?</h3>' + selectModulo('eaEntregaMod', info.entregaModulo) + '</div>' +
+      '<div class="ea-bloque"><h3>💰 Montos</h3><div id="eaMontos">' +
+        (info.montos || []).map(filaMonto).join('') + '</div>' +
+        '<button type="button" class="ev-btn ev-sec btn-ancho" id="eaAddMonto">➕ Agregar monto</button></div>';
+  }
+
+  function leerFormulario() {
+    var r = {};
+    document.querySelectorAll('#eaCampos .ea-bloque[data-clave]').forEach(function (b) {
+      var e = b.querySelector('.ea-enlace');
+      r[b.getAttribute('data-clave')] = {
+        titulo: b.querySelector('.ea-titulo').value.trim(),
+        detalle: b.querySelector('.ea-detalle').value.trim(),
+        enlace: e ? e.value.trim() : ''
+      };
+    });
+    r.pagoModulo = Number($('eaPagoMod').value);
+    r.entregaModulo = Number($('eaEntregaMod').value);
+    r.requisitos = Array.prototype.map.call(document.querySelectorAll('#eaReqs .ea-req'),
+      function (i) { return i.value.trim(); }).filter(Boolean);
+    r.montos = Array.prototype.map.call(document.querySelectorAll('#eaMontos .ea-fila'), function (f) {
+      return { concepto: f.querySelector('.ea-conc').value.trim(), precio: f.querySelector('.ea-precio').value.trim() };
+    }).filter(function (m) { return m.concepto || m.precio; });
+    return r;
+  }
+
+  function msg(t, error) { var m = $('eaMsg'); m.textContent = t || ''; m.style.color = error ? '#B23A48' : ''; }
+
+  btn.addEventListener('click', async function () {
+    await cargarInfo();
+    armarFormulario();
+    msg('');
+    ov.classList.remove('hidden');
+  });
+  $('eaCerrar').addEventListener('click', function () { ov.classList.add('hidden'); });
+  ov.addEventListener('click', function (e) {
+    if (e.target === ov) { ov.classList.add('hidden'); return; }
+    if (e.target.closest('[data-ea-quitar]')) { e.target.closest('.ea-fila').remove(); return; }
+    if (e.target.id === 'eaAddReq') $('eaReqs').insertAdjacentHTML('beforeend', filaReq(''));
+    if (e.target.id === 'eaAddMonto') $('eaMontos').insertAdjacentHTML('beforeend', filaMonto({ concepto: '', precio: '' }));
+  });
+
+  $('eaGuardar').addEventListener('click', async function () {
+    var b = $('eaGuardar'); b.disabled = true; msg('Guardando…');
+    var contenido = leerFormulario();
+    var r = await _supabase.from('admision_info').upsert({ id: 1, contenido: contenido, actualizado: new Date().toISOString() });
+    b.disabled = false;
+    if (r.error) return msg('Error: ' + r.error.message, true);
+    info = Object.assign({}, POR_DEFECTO, contenido);
+    pintar();
+    msg('✅ Guardado. Los visitantes ya ven los cambios.');
+  });
+})();
+</script>
 </body>
 </html>
