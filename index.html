@@ -7696,11 +7696,11 @@ header.hero{background:linear-gradient(135deg,#0A1F5C 0%,#0553F5 62%,#2F7BFF 100
       '<input class="ev-input" id="colBuscar" type="search" placeholder="Buscar colegio" autocomplete="off">' +
       '<div class="col-filtros" id="colFiltros">' +
         '<button type="button" data-cat="todos" class="on">Todos</button>' +
-        '<button type="button" data-cat="privado">Privados</button>' +
-        '<button type="button" data-cat="fiscal">Fiscales</button>' +
-        '<button type="button" data-cat="provincial">Provinciales</button>' +
+        '<button type="button" data-cat="FISCAL">Fiscales</button>' +
+        '<button type="button" data-cat="PRIVADA">Privados</button>' +
+        '<button type="button" data-cat="CONVENIO">Convenio</button>' +
       '</div>' +
-      '<p class="ev-msg" id="colContador"></p>' +
+      '<p class="ev-msg" id="clContador"></p>' +
       '<div id="colLista"></div>' +
       '<button class="btn-cerrar-estadisticas" id="colCerrar">Cerrar</button>' +
     '</div>';
@@ -8009,7 +8009,7 @@ body.rol-admin .botones-secundarios { margin-top: 0; }
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); };
   var norm = function (s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); };
-  var NOMBRE_CAT = { privado:'Privado', fiscal:'Fiscal/Público', provincial:'Provincial/Municipal' };
+  var NOMBRE_CAT = { FISCAL:'Fiscal', PRIVADA:'Privado', CONVENIO:'Convenio' };
 
   var INICIALES = [
     {nombre:'Colegio Británico Santa Cruz', cat:'privado'},
@@ -8051,7 +8051,7 @@ body.rol-admin .botones-secundarios { margin-top: 0; }
       '<div class="cl-form">' +
         '<input class="ev-input" id="clNombre" maxlength="120" placeholder="Nombre del colegio">' +
         '<select class="ev-input" id="clCat">' +
-          '<option value="privado">Privado</option><option value="fiscal">Fiscal/Público</option><option value="provincial">Provincial/Municipal</option>' +
+          '<option value="FISCAL">Fiscal</option><option value="PRIVADA">Privado</option><option value="CONVENIO">Convenio</option>' +
         '</select>' +
         '<input class="ev-input" id="clZona" placeholder="Zona (opcional, ej. Warnes)">' +
         '<input class="ev-input" id="clDir" placeholder="Dirección (opcional)">' +
@@ -8087,14 +8087,16 @@ body.rol-admin .botones-secundarios { margin-top: 0; }
   function pintar() {
     var q = norm($('clBuscar').value.trim());
     var lista = datos.filter(function (c) {
-      return (catActual === 'todos' || c.cat === catActual) && norm(c.nombre).indexOf(q) !== -1;
+      return (catActual === 'todos' || c.dependencia === catActual) && norm(c.nombre).indexOf(q) !== -1;
     });
     $('clContador').textContent = lista.length + (lista.length === 1 ? ' colegio' : ' colegios');
     var html = lista.map(function (c) {
       var donde = (c.dir ? c.dir + ' · ' : '') + (c.zona ? c.zona + ', ' : '') + 'Santa Cruz, Bolivia';
       return '<div class="ev-card"><div class="ev-card-body">' +
         '<span class="col-etq">' + NOMBRE_CAT[c.cat] + '</span>' +
-        '<h4>' + esc(c.nombre) + '</h4><div class="ev-meta">' + esc(donde) + '</div>' +
+        '<h4>' + esc(c.nombre) + '</h4><div class="ev-meta">' + esc(donde) +
+          (c.director ? '<br>👤 ' + esc(c.director) : '') +
+          (c.telefonos ? '<br>📞 ' + esc(c.telefonos) : '') + '</div>' +
         '<div class="ev-acciones">' +
           '<a class="ev-btn col-btn" target="_blank" rel="noopener" href="' + esc(urlRuta('', textoCol(c))) + '">🚗 Cómo llegar al colegio</a>' +
           '<a class="ev-btn ev-gm col-btn" target="_blank" rel="noopener" href="' + esc(urlRuta(textoCol(c), puerta())) + '">🎓 Del colegio a la UAGRM</a>' +
