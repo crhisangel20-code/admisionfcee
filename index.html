@@ -8781,5 +8781,239 @@ gmp-place-autocomplete { width: 100%; color-scheme: light; }
   });
 })();
 </script>
+<style>
+/* Esconde la tarjeta vieja (sigue existiendo para el código interno) */
+#btnMiUbicacion { display: none !important; }
+
+/* Tarjeta nueva: Cómo llegar → Google Maps */
+.card-gm { background: #eefbf3; }
+.card-gm .accion-info h4 { color: #0B6E4F; }
+body.dark-mode .card-gm { background: #2f2f48; }
+body.dark-mode .card-gm .accion-info h4 { color: #7be0b0; }
+</style>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  // 1) Crear la tarjeta nueva al lado de "Buscar lugar"
+  var vieja = $('btnMiUbicacion');
+  if (!vieja || !vieja.parentNode) return;
+
+  var nueva = document.createElement('button');
+  nueva.type = 'button';
+  nueva.id = 'btnComoLlegarGM';
+  nueva.className = 'accion-card card-gm';
+  nueva.innerHTML =
+    '<div class="accion-icon">🛣️</div>' +
+    '<div class="accion-info"><h4>Cómo llegar</h4><p>Ruta a la UAGRM en Google Maps</p></div>';
+  vieja.insertAdjacentElement('afterend', nueva);
+
+  // 2) Al tocarla, abre Google Maps desde tu ubicación hasta la puerta
+  nueva.addEventListener('click', function () {
+    // Reutiliza el enlace que ya arma tu código para el Paso 1 de Admisión
+    var enlace = $('admLlegarGM') ? $('admLlegarGM').href : '';
+    if (!enlace || enlace.slice(-1) === '#') {
+      enlace = 'https://www.google.com/maps/dir/?api=1&destination=' +
+        encodeURIComponent('Universidad Autónoma Gabriel René Moreno, Ciudad Universitaria, Santa Cruz de la Sierra, Bolivia') +
+        '&travelmode=driving';
+    }
+    window.open(enlace, '_blank', 'noopener');
+    if (typeof enviarEventoGA4 === 'function') {
+      enviarEventoGA4('como_llegar_google', { event_category: 'Mapa UAGRM' });
+    }
+  });
+
+  // 3) Actualizar la guía "¿Cómo usar el mapa?"
+  var pasos = document.querySelectorAll('#modalGuiaOverlay .guia-paso');
+  function texto(i, titulo, detalle) {
+    if (!pasos[i]) return;
+    pasos[i].querySelector('h3').textContent = titulo;
+    pasos[i].querySelector('p').textContent = detalle;
+  }
+  texto(0, '¿Qué lugar buscas?', 'Toca "Buscar lugar" y elige tu facultad o módulo en la lista.');
+  texto(1, 'Selecciona tu destino', 'El mapa te muestra dónde queda y la ruta empieza sola.');
+  texto(2, '¿Vienes de fuera?', 'Toca "Cómo llegar": se abre Google Maps con la ruta hasta la puerta de la UAGRM.');
+  texto(3, 'Sigue la ruta', 'Ya dentro del campus, camina siguiendo la flecha. ¡El mapa te avisará cuando estés cerca!');
+})();
+</script>
+<style>
+#btnDashboard{flex:0 0 100%!important;width:100%!important;min-height:60px;margin:0!important;
+  font-size:1.1rem;border-radius:16px;background:#0553F5!important;color:#fff!important}
+.db-tit{font-family:var(--font-display);font-size:1.05rem;color:var(--text-heading);margin:18px 0 8px}
+.db-barra-fila{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:.9rem}
+.db-barra-nom{flex:0 0 42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.db-barra-fondo{flex:1;height:14px;background:rgba(5,83,245,.12);border-radius:8px;overflow:hidden}
+.db-barra-fondo div{height:100%;background:#0553F5;border-radius:8px}
+.db-barra-fila b{flex:0 0 34px;text-align:right}
+.db-donut{width:170px;height:170px;border-radius:50%;margin:10px auto;position:relative}
+.db-donut::after{content:"";position:absolute;inset:34px;border-radius:50%;background:var(--bg-card)}
+.db-ley div{display:flex;align-items:center;gap:8px;font-size:.9rem;margin:4px 0}
+.db-ley i{width:12px;height:12px;border-radius:3px;flex:0 0 12px}
+.db-ley span{margin-left:auto;font-weight:700}
+</style>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  // Botón en el panel del administrador
+  var btn = document.createElement('button');
+  btn.id = 'btnDashboard';
+  btn.className = 'btn-estadisticas solo-admin';
+  btn.textContent = '📈 Dashboard';
+  var cont = document.querySelector('.botones-secundarios');
+  if (cont) cont.insertBefore(btn, cont.firstChild);
+
+  // Ventana
+  var ov = document.createElement('div');
+  ov.className = 'modal-estadisticas-overlay hidden';
+  ov.id = 'ovDashboard';
+  ov.style.zIndex = '10045';
+  ov.innerHTML =
+    '<div class="modal-estadisticas modal-ancho">' +
+      '<h2>📈 Dashboard</h2>' +
+      '<p class="modal-sub" id="dbFuente">Cargando…</p>' +
+      '<div id="dbCuerpo"></div>' +
+      '<button class="btn-cerrar-estadisticas" id="dbCerrar">Cerrar</button>' +
+    '</div>';
+  document.body.appendChild(ov);
+  $('dbCerrar').addEventListener('click', function () { ov.classList.add('hidden'); });
+  ov.addEventListener('click', function (e) { if (e.target === ov) ov.classList.add('hidden'); });
+
+  function barras(lista, max) {
+    return lista.map(function (x) {
+      var p = max ? Math.round(x.v / max * 100) : 0;
+      return '<div class="db-barra-fila"><span class="db-barra-nom">' + esc(x.n) + '</span>' +
+        '<div class="db-barra-fondo"><div style="width:' + p + '%"></div></div><b>' + x.v + '</b></div>';
+    }).join('');
+  }
+
+  function donut(grupos, total) {
+    if (!total) return '<div class="ranking-vacio">Aún no hay visitas.</div>';
+    var acum = 0, partes = [];
+    grupos.forEach(function (g) {
+      var ini = acum / total * 100; acum += g.v;
+      partes.push(g.c + ' ' + ini + '% ' + (acum / total * 100) + '%');
+    });
+    return '<div class="db-donut" style="background:conic-gradient(' + partes.join(',') + ')"></div>' +
+      '<div class="db-ley">' + grupos.map(function (g) {
+        return '<div><i style="background:' + g.c + '"></i>' + esc(g.n) + '<span>' + g.v +
+          ' (' + Math.round(g.v / total * 100) + '%)</span></div>';
+      }).join('') + '</div>';
+  }
+
+  async function abrir() {
+    ov.classList.remove('hidden');
+    $('dbFuente').textContent = 'Cargando…';
+    $('dbCuerpo').innerHTML = '';
+    try {
+      var datos = await cargarEstadisticasGlobales();   // usa tu función existente
+      var total = datos.entries.reduce(function (t, x) { return t + x.visitas; }, 0);
+
+      var porModulo = datos.entries.map(function (x) {
+        return { n: nombreCorto(x.modulo_nombre || ''), v: x.visitas };
+      }).filter(function (x) { return x.v > 0; }).sort(function (a, b) { return b.v - a.v; });
+
+      var porFac = {}, porCat = {};
+      datos.entries.forEach(function (x) {
+        var ed = edificios.find(function (e) { return e.id === Number(x.modulo_id); });
+        if (!ed) return;
+        var f = facultadDe(ed.nombre);
+        var fn = (f && FACULTADES[f]) ? FACULTADES[f].nombre : 'Otros lugares';
+        var fc = (f && FACULTADES[f]) ? FACULTADES[f].color : '#9aa3ad';
+        porFac[fn] = porFac[fn] || { n: fn, c: fc, v: 0 }; porFac[fn].v += x.visitas;
+        var cat = CATEGORIAS[categorizar(ed.nombre)];
+        porCat[cat.label] = porCat[cat.label] || { n: cat.icon + ' ' + cat.label, c: cat.color, v: 0 };
+        porCat[cat.label].v += x.visitas;
+      });
+      var arr = function (o) { return Object.keys(o).map(function (k) { return o[k]; })
+        .filter(function (g) { return g.v > 0; }).sort(function (a, b) { return b.v - a.v; }); };
+
+      $('dbFuente').textContent = 'Actualizado ' + new Date().toLocaleString('es-BO');
+      $('dbCuerpo').innerHTML =
+        '<div class="estadisticas-resumen">' +
+          '<div class="estadistica-total"><span class="valor">' + total + '</span><span class="etiqueta">Visitas totales</span></div>' +
+          '<div class="estadistica-total"><span class="valor">' + porModulo.length + '</span><span class="etiqueta">Módulos con visitas</span></div>' +
+        '</div>' +
+        '<h3 class="db-tit">🏆 Top 10 módulos</h3>' + barras(porModulo.slice(0, 10), porModulo[0] ? porModulo[0].v : 0) +
+        '<h3 class="db-tit">🎓 Visitas por facultad</h3>' + donut(arr(porFac), total) +
+        '<h3 class="db-tit">🏷️ Visitas por tipo de lugar</h3>' + donut(arr(porCat), total);
+    } catch (e) {
+      $('dbFuente').textContent = '⚠️ No se pudo cargar: ' + e.message;
+    }
+  }
+  btn.addEventListener('click', abrir);
+})();
+</script>
+<style>
+.db-dias{display:flex;align-items:flex-end;gap:4px;height:130px;margin:8px 0 2px}
+.db-dia{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:.65rem}
+.db-dia div{width:100%;background:#0553F5;border-radius:6px 6px 0 0;min-height:2px}
+.db-dia b{font-size:.7rem;margin-bottom:2px}
+.db-dias-ejes{display:flex;gap:4px;font-size:.6rem;opacity:.7}
+.db-dias-ejes span{flex:1;text-align:center}
+</style>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var btn = $('btnDashboard');
+  if (!btn) return;
+
+  async function agregarGraficas() {
+    // Esperar a que el dashboard base termine de pintarse
+    for (var i = 0; i < 40 && !document.querySelector('#dbCuerpo .estadisticas-resumen'); i++) {
+      await new Promise(function (r) { setTimeout(r, 250); });
+    }
+    var cuerpo = $('dbCuerpo');
+    if (!cuerpo || cuerpo.querySelector('#dbExtra')) return;
+
+    var extra = document.createElement('div');
+    extra.id = 'dbExtra';
+    cuerpo.appendChild(extra);
+
+    var rd = await _supabase.rpc('visitas_por_dia', { p_dias: 14 });
+    var rz = await _supabase.rpc('visitas_por_zona');
+    if (rd.error || rz.error) {
+      extra.innerHTML = '<p class="ev-msg">⚠️ ' + esc((rd.error || rz.error).message) + '</p>';
+      return;
+    }
+
+    // Últimos 14 días, con 0 en los días sin visitas
+    var porDia = {};
+    (rd.data || []).forEach(function (x) { porDia[x.dia] = Number(x.visitas); });
+    var dias = [];
+    for (var k = 13; k >= 0; k--) {
+      var d = new Date(Date.now() - k * 86400000);
+      var clave = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      dias.push({ etq: String(d.getDate()), v: porDia[clave] || 0 });
+    }
+    var max = Math.max.apply(null, dias.map(function (x) { return x.v; })) || 1;
+    var totalDias = dias.reduce(function (t, x) { return t + x.v; }, 0);
+
+    var htmlDias = totalDias
+      ? '<div class="db-dias">' + dias.map(function (x) {
+          return '<div class="db-dia"><b>' + (x.v || '') + '</b><div style="height:' + Math.round(x.v / max * 100) + '%"></div></div>';
+        }).join('') + '</div><div class="db-dias-ejes">' +
+        dias.map(function (x) { return '<span>' + x.etq + '</span>'; }).join('') + '</div>'
+      : '<div class="ranking-vacio">Aún no hay visitas con fecha. Se llenará con el uso.</div>';
+
+    var zonas = (rz.data || []).map(function (x) { return { n: x.zona, v: Number(x.visitas) }; });
+    var maxZ = zonas[0] ? zonas[0].v : 0;
+    var htmlZonas = zonas.length
+      ? zonas.map(function (x) {
+          return '<div class="db-barra-fila"><span class="db-barra-nom">' + esc(x.n) + '</span>' +
+            '<div class="db-barra-fondo"><div style="width:' + Math.round(x.v / maxZ * 100) + '%"></div></div><b>' + x.v + '</b></div>';
+        }).join('')
+      : '<div class="ranking-vacio">Sin datos de zona todavía.</div>';
+
+    extra.innerHTML =
+      '<h3 class="db-tit">📅 Visitas por día (últimos 14 días)</h3>' + htmlDias +
+      '<h3 class="db-tit">🌎 ¿Desde dónde consultan?</h3>' + htmlZonas;
+  }
+  btn.addEventListener('click', agregarGraficas);
+})();
+</script>
 </body>
 </html>
